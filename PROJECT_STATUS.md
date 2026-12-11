@@ -1,5 +1,12 @@
 # PROJECT_STATUS.md — Lucky Draw 0–50 (Starter Kit Standard v2.1)
 
+## [DONE] v1.3.0 — Employee CRUD (Add 1, Edit, Delete with Audit Trail)
+- **Date:** 2026-12-11
+- **Highlights:**
+  - **Backend GAS (`Code.gs`, `AdminDataService.gs`):** Added `updateEmployee` and `deleteEmployee` actions under `LockService`, blocking mutations on already-played employees (`ERR_ALREADY_PLAYED`), preventing duplicate names, and logging deleted employee snapshots to `System_Logs`.
+  - **Frontend (`admin.html`, `js/admin-restrictions.js`, `js/config.js`):** Added "+ เพิ่มพนักงาน 1 คน" modal, per-row "แก้ไข" modal (with excluded-tier checkboxes), and confirmed "ลบ" button (locked automatically once an employee has played).
+  - **Cache-Busting:** Bumped frontend assets to `?v=1.3.0` (`APP_VERSION = 1.3.0`).
+
 ## [DONE] v1.2.0 — Excluded Prize Tiers & Smart Reservation Engine
 - **Date:** 2026-12-11
 - **Highlights:**

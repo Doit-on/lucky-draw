@@ -14,7 +14,7 @@
 
   LuckyApp.Config = {
     APP_NAME: 'Lucky Draw 0–50',
-    APP_VERSION: '1.2.0',
+    APP_VERSION: '1.3.0',
     ENV: 'PROD', // 'DEV' shows visible [DEV MODE] banner
     API_URL: DEPLOYED_GAS_WEBAPP_URL,
     FETCH_TIMEOUT_MS: 30000,
@@ -38,6 +38,8 @@
       SAVE_PRIZE_SETTINGS: 'savePrizeSettings',
       IMPORT_EMPLOYEES: 'importEmployees',
       UPDATE_EMPLOYEE_RESTRICTIONS: 'updateEmployeeRestrictions',
+      UPDATE_EMPLOYEE: 'updateEmployee',
+      DELETE_EMPLOYEE: 'deleteEmployee',
       RESET_ROUND_WITH_BACKUP: 'resetRoundWithBackup'
     },
 

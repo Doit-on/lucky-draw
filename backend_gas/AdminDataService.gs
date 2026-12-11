@@ -317,3 +317,109 @@ function handleUpdateEmployeeRestrictions_(payload) {
     lock.releaseLock();
   }
 }
+
+function handleUpdateEmployee_(payload) {
+  if (!isValidAdminToken_(payload && payload.token)) {
+    return errResponse_('ERR_UNAUTHORIZED', 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบผู้ดูแลใหม่');
+  }
+  var empId = String((payload && payload.empId) || '').trim();
+  var fullName = normalizeText_(payload && payload.fullName ? payload.fullName : '');
+  var department = normalizeText_(payload && payload.department ? payload.department : '-') || '-';
+  if (!empId || !fullName) {
+    return errResponse_('ERR_INVALID_INPUT', 'กรุณาระบุรหัสพนักงานและชื่อ-นามสกุล');
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_TIMEOUT_MS_)) {
+    return errResponse_('ERR_SERVER_BUSY', 'ระบบกำลังทำงาน กรุณาลองใหม่');
+  }
+  try {
+    var empTable = readTable_(SHEET_NAMES_.EMPLOYEES);
+    var targetRow = null;
+    var normName = stripThaiPrefix_(fullName);
+    var normKey = normName.toLowerCase();
+
+    for (var i = 0; i < empTable.rows.length; i++) {
+      var r = empTable.rows[i];
+      var rid = String(r.id || '').trim();
+      if (rid === empId) {
+        targetRow = r;
+      } else if (normalizeEmpName_(r.full_name) === normKey) {
+        return errResponse_('ERR_DUPLICATE_EMPLOYEE', 'พบชื่อพนักงานซ้ำกับรายชื่อที่มีอยู่ในระบบ (' + rid + ')');
+      }
+    }
+    if (!targetRow) {
+      return errResponse_('ERR_EMP_NOT_FOUND', 'ไม่พบข้อมูลพนักงานรหัส ' + empId);
+    }
+    if (toBool_(targetRow.has_played)) {
+      return errResponse_('ERR_ALREADY_PLAYED', 'ไม่สามารถแก้ไขข้อมูลพนักงานที่ใช้สิทธิ์เสี่ยงทายไปแล้วได้');
+    }
+
+    var sh = empTable.sheet;
+    var now = nowIsoBkk_();
+    sh.getRange(targetRow._rowNumber, 2, 1, 3).setValues([[fullName, normName, department]]);
+    sh.getRange(targetRow._rowNumber, 11).setValue(asTextCell_(now));
+    if (payload.excludedTiers !== undefined) {
+      ensureEmployeesExcludedHeader_(sh);
+      sh.getRange(targetRow._rowNumber, 12).setValue(parseExcludedTiers_(payload.excludedTiers).join(', '));
+    }
+    SpreadsheetApp.flush();
+
+    appendSystemLog_('INFO', 'ADMIN_UPDATE_EMPLOYEE', 'Updated employee ' + empId, {
+      empId: empId,
+      oldName: normalizeText_(targetRow.full_name),
+      newName: fullName,
+      department: department
+    });
+    var cfg = readConfigMap_();
+    return okResponse_({ empId: empId, fullName: fullName, department: department }, 'แก้ไขข้อมูลพนักงานเรียบร้อย', cfg.app_version);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteEmployee_(payload) {
+  if (!isValidAdminToken_(payload && payload.token)) {
+    return errResponse_('ERR_UNAUTHORIZED', 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบผู้ดูแลใหม่');
+  }
+  var empId = String((payload && payload.empId) || '').trim();
+  if (!empId) {
+    return errResponse_('ERR_INVALID_INPUT', 'กรุณาระบุรหัสพนักงานที่ต้องการลบ');
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_TIMEOUT_MS_)) {
+    return errResponse_('ERR_SERVER_BUSY', 'ระบบกำลังทำงาน กรุณาลองใหม่');
+  }
+  try {
+    var empTable = readTable_(SHEET_NAMES_.EMPLOYEES);
+    var targetRow = null;
+    for (var i = 0; i < empTable.rows.length; i++) {
+      if (String(empTable.rows[i].id || '').trim() === empId) {
+        targetRow = empTable.rows[i];
+        break;
+      }
+    }
+    if (!targetRow) {
+      return errResponse_('ERR_EMP_NOT_FOUND', 'ไม่พบข้อมูลพนักงานรหัส ' + empId);
+    }
+    if (toBool_(targetRow.has_played)) {
+      return errResponse_('ERR_ALREADY_PLAYED', 'ไม่สามารถลบพนักงานที่ใช้สิทธิ์เสี่ยงทายไปแล้วได้');
+    }
+
+    var deletedInfo = {
+      empId: empId,
+      fullName: normalizeText_(targetRow.full_name),
+      department: normalizeText_(targetRow.department),
+      excludedTiers: parseExcludedTiers_(targetRow.excluded_tiers)
+    };
+    appendSystemLog_('WARN', 'ADMIN_DELETE_EMPLOYEE', 'Deleted unplayed employee ' + empId, deletedInfo);
+    empTable.sheet.deleteRow(targetRow._rowNumber);
+    SpreadsheetApp.flush();
+
+    var cfg = readConfigMap_();
+    return okResponse_(deletedInfo, 'ลบรายชื่อพนักงานเรียบร้อยแล้ว', cfg.app_version);
+  } finally {
+    lock.releaseLock();
+  }
+}

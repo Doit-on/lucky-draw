@@ -66,7 +66,7 @@ $actionMatches = [regex]::Matches($cfgTxt, ":\s*'([a-zA-Z0-9_]+)'")
 $missingActions = @()
 foreach ($m in $actionMatches) {
   $val = $m.Groups[1].Value
-  if ($val -in @('1.0.0','1.1.0','1.2.0','PROD','AUTO','DEFAULT','NEW_YEAR','CHINESE_NEW_YEAR','SONGKRAN','LOY_KRATHONG')) { continue }
+  if ($val -in @('1.0.0','1.1.0','1.2.0','1.3.0','PROD','AUTO','DEFAULT','NEW_YEAR','CHINESE_NEW_YEAR','SONGKRAN','LOY_KRATHONG')) { continue }
   if ($cfgTxt -match "ACTIONS\s*:\s*\{[\s\S]*?'$val'") {
     if ($codeGsTxt -notmatch "case '$val':") { $missingActions += $val }
   }

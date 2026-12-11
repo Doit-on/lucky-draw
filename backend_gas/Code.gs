@@ -69,6 +69,10 @@ function routeAction_(action, payload) {
       return handleImportEmployees_(payload);
     case 'updateEmployeeRestrictions':
       return handleUpdateEmployeeRestrictions_(payload);
+    case 'updateEmployee':
+      return handleUpdateEmployee_(payload);
+    case 'deleteEmployee':
+      return handleDeleteEmployee_(payload);
     case 'resetRoundWithBackup':
       return handleResetRoundWithBackup_(payload);
     default:
