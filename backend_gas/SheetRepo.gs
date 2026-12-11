@@ -68,6 +68,32 @@ function normalizeEmpName_(name) {
   return normalizeText_(stripThaiPrefix_(name)).toLowerCase();
 }
 
+function parseExcludedTiers_(val) {
+  if (Array.isArray(val)) {
+    return val.map(function (s) { return normalizeText_(s); }).filter(Boolean);
+  }
+  var s = String(val || '').trim();
+  if (!s) return [];
+  return s.split(/[,;|]/).map(function (part) { return normalizeText_(part); }).filter(Boolean);
+}
+
+function ensureEmployeesExcludedHeader_(sh) {
+  var headerVal = String(sh.getRange(1, 12).getValue() || '').trim();
+  if (!headerVal) {
+    sh.getRange(1, 12).setValue('excluded_tiers');
+  }
+}
+
+function isTierExcluded_(prizeTier, excludedList) {
+  if (!excludedList || excludedList.length === 0) return false;
+  var t = normalizeText_(prizeTier).toLowerCase();
+  if (!t) return false;
+  for (var i = 0; i < excludedList.length; i++) {
+    if (normalizeText_(excludedList[i]).toLowerCase() === t) return true;
+  }
+  return false;
+}
+
 function extractPrizeAmount_(prizeName, explicitAmount) {
   if (explicitAmount !== undefined && explicitAmount !== null && explicitAmount !== '') {
     var num = Number(String(explicitAmount).replace(/,/g, ''));
@@ -156,7 +182,7 @@ function readConfigMap_() {
     if (k) raw[k] = r.value;
   });
   return {
-    app_version: String(raw.app_version || '1.1.0').trim(),
+    app_version: String(raw.app_version || '1.2.0').trim(),
     game_mode: normalizeGameMode_(raw.game_mode),
     draw_pool_mode: normalizePoolMode_(raw.draw_pool_mode),
     game_status: normalizeGameStatus_(raw.game_status),

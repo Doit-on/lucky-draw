@@ -209,6 +209,7 @@ function handleImportEmployees_(payload) {
         skipped++;
         return;
       }
+      var excludedArr = parseExcludedTiers_(item.excludedTiers || item.excluded_tiers || '');
       existingIds[empId] = true;
       existingNames[normKey] = true;
       toWrite.push([
@@ -222,21 +223,23 @@ function handleImportEmployees_(payload) {
         '',
         '',
         asTextCell_(now),
-        asTextCell_(now)
+        asTextCell_(now),
+        excludedArr.join(', ')
       ]);
     });
 
     var sh = empTable.sheet;
+    ensureEmployeesExcludedHeader_(sh);
     if (isReplace) {
       var lastRow = sh.getLastRow();
       if (lastRow > 1) {
-        sh.getRange(2, 1, lastRow - 1, Math.max(11, sh.getLastColumn())).clearContent();
+        sh.getRange(2, 1, lastRow - 1, Math.max(12, sh.getLastColumn())).clearContent();
       }
       if (toWrite.length > 0) {
-        sh.getRange(2, 1, toWrite.length, 11).setValues(toWrite);
+        sh.getRange(2, 1, toWrite.length, 12).setValues(toWrite);
       }
     } else if (toWrite.length > 0) {
-      sh.getRange(sh.getLastRow() + 1, 1, toWrite.length, 11).setValues(toWrite);
+      sh.getRange(sh.getLastRow() + 1, 1, toWrite.length, 12).setValues(toWrite);
     }
 
     SpreadsheetApp.flush();
@@ -254,6 +257,62 @@ function handleImportEmployees_(payload) {
       backupSheetName: backupSheetName,
       totalEmployees: isReplace ? toWrite.length : (empTable.rows.length + toWrite.length)
     }, 'นำเข้ารายชื่อพนักงานเรียบร้อย', cfg.app_version);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleUpdateEmployeeRestrictions_(payload) {
+  if (!isValidAdminToken_(payload && payload.token)) {
+    return errResponse_('ERR_UNAUTHORIZED', 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบผู้ดูแลใหม่');
+  }
+  var updates = payload && Array.isArray(payload.updates) ? payload.updates : null;
+  if (!updates || updates.length === 0) {
+    return errResponse_('ERR_INVALID_INPUT', 'ไม่มีรายการข้อจำกัดรางวัลที่จะบันทึก');
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_TIMEOUT_MS_)) {
+    return errResponse_('ERR_SERVER_BUSY', 'ระบบกำลังทำงาน กรุณาลองใหม่');
+  }
+  try {
+    var empTable = readTable_(SHEET_NAMES_.EMPLOYEES);
+    var sh = empTable.sheet;
+    ensureEmployeesExcludedHeader_(sh);
+
+    var rowById = {};
+    empTable.rows.forEach(function (r) {
+      rowById[String(r.id || '').trim()] = r;
+    });
+
+    var now = nowIsoBkk_();
+    var updatedCount = 0;
+    var skippedPlayed = 0;
+
+    updates.forEach(function (u) {
+      var empId = String(u.empId || '').trim();
+      var row = rowById[empId];
+      if (!row) return;
+      if (toBool_(row.has_played)) {
+        skippedPlayed++;
+        return;
+      }
+      var cleanTiers = parseExcludedTiers_(u.excludedTiers || []);
+      sh.getRange(row._rowNumber, 11).setValue(asTextCell_(now));
+      sh.getRange(row._rowNumber, 12).setValue(cleanTiers.join(', '));
+      updatedCount++;
+    });
+
+    SpreadsheetApp.flush();
+    appendSystemLog_('INFO', 'ADMIN_UPDATE_RESTRICTIONS', 'Updated employee prize restrictions', {
+      updatedCount: updatedCount,
+      skippedPlayed: skippedPlayed
+    });
+    var cfg = readConfigMap_();
+    return okResponse_({
+      updatedCount: updatedCount,
+      skippedPlayedCount: skippedPlayed
+    }, 'บันทึกข้อจำกัดสิทธิ์รางวัลเรียบร้อยแล้ว', cfg.app_version);
   } finally {
     lock.releaseLock();
   }

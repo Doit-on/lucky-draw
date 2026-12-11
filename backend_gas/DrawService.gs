@@ -160,7 +160,7 @@ function handleSpinDraw_(payload) {
     }
 
     var prizeTable = readTable_(SHEET_NAMES_.PRIZES);
-    var selected = resolveDrawResult_(cfg, prizeTable.rows);
+    var selected = resolveDrawResult_(cfg, prizeTable.rows, empTable.rows, emp);
     if (!selected.ok) {
       return errResponse_(selected.code, selected.message, null, cfg.app_version);
     }
@@ -217,18 +217,109 @@ function handleSpinDraw_(payload) {
   }
 }
 
-function resolveDrawResult_(cfg, prizeRows) {
+/**
+ * Exact Bipartite Matching (Kuhn's DFS) to verify if remaining unplayed employees
+ * can all be assigned valid prizes without violating any employee's excluded_tiers.
+ */
+function computeMaxTierMatching_(unplayedEmps, tierCapacityMap) {
+  var slots = [];
+  Object.keys(tierCapacityMap).forEach(function (tierKey) {
+    var cnt = tierCapacityMap[tierKey] || 0;
+    for (var i = 0; i < cnt; i++) slots.push(tierKey);
+  });
+  if (slots.length === 0 || unplayedEmps.length === 0) return 0;
+
+  var matchSlotToEmp = new Array(slots.length).fill(-1);
+  var empExcl = unplayedEmps.map(function (e) { return parseExcludedTiers_(e.excluded_tiers); });
+
+  function dfs(empIdx, visited) {
+    var excl = empExcl[empIdx];
+    for (var s = 0; s < slots.length; s++) {
+      if (visited[s]) continue;
+      if (isTierExcluded_(slots[s], excl)) continue;
+      visited[s] = true;
+      if (matchSlotToEmp[s] === -1 || dfs(matchSlotToEmp[s], visited)) {
+        matchSlotToEmp[s] = empIdx;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  var matched = 0;
+  for (var e = 0; e < unplayedEmps.length; e++) {
+    if (dfs(e, new Array(slots.length).fill(false))) matched++;
+  }
+  return matched;
+}
+
+function buildTierCapacityMap_(prizePool) {
+  var cap = {};
+  prizePool.forEach(function (p) {
+    var key = normalizeText_(p.prize_tier) || '__DEFAULT__';
+    cap[key] = (cap[key] || 0) + 1;
+  });
+  return cap;
+}
+
+function resolveDrawResult_(cfg, prizeRows, empRows, currentEmp) {
   var isUnique = cfg.game_mode === 'MODE_2_UNIQUE';
+  var empExcluded = parseExcludedTiers_(currentEmp ? currentEmp.excluded_tiers : '');
 
   if (cfg.draw_pool_mode === 'PRIZES_ONLY') {
-    var pool = prizeRows.filter(function (p) {
+    var availablePool = prizeRows.filter(function (p) {
       if (p.number_value === '' || p.number_value === null || p.number_value === undefined) return false;
       return isUnique ? !toBool_(p.is_drawn) : true;
     });
-    if (pool.length === 0) {
+    if (availablePool.length === 0) {
       return { ok: false, code: 'ERR_POOL_EMPTY', message: 'ของรางวัลในรอบนี้ถูกสุ่มออกครบหมดแล้ว' };
     }
-    var picked = pool[Math.floor(Math.random() * pool.length)];
+
+    var eligiblePool = availablePool.filter(function (p) {
+      return !isTierExcluded_(p.prize_tier, empExcluded);
+    });
+    if (eligiblePool.length === 0) {
+      return { ok: false, code: 'ERR_NO_ELIGIBLE_PRIZE', message: 'ไม่มีของรางวัลที่ตรงเงื่อนไขสิทธิ์ของคุณเหลืออยู่ในรอบนี้' };
+    }
+
+    var finalPool = eligiblePool;
+    // Smart Reservation in MODE_2_UNIQUE: never starve restricted employees waiting to play
+    if (isUnique && Array.isArray(empRows) && currentEmp) {
+      var curId = String(currentEmp.id || '').trim();
+      var otherUnplayed = empRows.filter(function (r) {
+        return !toBool_(r.has_played) && String(r.id || '').trim() !== curId;
+      });
+      var hasAnyRestrictedOther = otherUnplayed.some(function (r) {
+        return parseExcludedTiers_(r.excluded_tiers).length > 0;
+      });
+
+      if (hasAnyRestrictedOther && otherUnplayed.length > 0) {
+        var baseCap = buildTierCapacityMap_(availablePool);
+        var distinctEligibleTiers = {};
+        eligiblePool.forEach(function (p) {
+          distinctEligibleTiers[normalizeText_(p.prize_tier) || '__DEFAULT__'] = true;
+        });
+
+        var tierScores = {};
+        var bestScore = -1;
+        Object.keys(distinctEligibleTiers).forEach(function (tierKey) {
+          var nextCap = {};
+          Object.keys(baseCap).forEach(function (k) { nextCap[k] = baseCap[k]; });
+          nextCap[tierKey] = Math.max(0, (nextCap[tierKey] || 0) - 1);
+          var score = computeMaxTierMatching_(otherUnplayed, nextCap);
+          tierScores[tierKey] = score;
+          if (score > bestScore) bestScore = score;
+        });
+
+        var safePool = eligiblePool.filter(function (p) {
+          var k = normalizeText_(p.prize_tier) || '__DEFAULT__';
+          return tierScores[k] === bestScore;
+        });
+        if (safePool.length > 0) finalPool = safePool;
+      }
+    }
+
+    var picked = finalPool[Math.floor(Math.random() * finalPool.length)];
     return {
       ok: true,
       drawnNumber: Number(picked.number_value),
@@ -239,7 +330,7 @@ function resolveDrawResult_(cfg, prizeRows) {
     };
   }
 
-  // FULL_0_100 (0..max_number) mode: Mode 2 excludes ONLY numbers bound to already-drawn prizes
+  // FULL_0_100 (0..max_number) mode: exclude already-drawn prize numbers (Mode 2) & employee's excluded prize tiers
   var maxNum = cfg.max_number || 50;
   var excludedSet = {};
   var availablePrizeByNum = {};
@@ -248,6 +339,8 @@ function resolveDrawResult_(cfg, prizeRows) {
     if (isNaN(num) || num < 0 || num > maxNum) return;
     var drawn = toBool_(p.is_drawn);
     if (isUnique && drawn) {
+      excludedSet[num] = true;
+    } else if (isTierExcluded_(p.prize_tier, empExcluded)) {
       excludedSet[num] = true;
     } else if (!availablePrizeByNum[num]) {
       availablePrizeByNum[num] = p;

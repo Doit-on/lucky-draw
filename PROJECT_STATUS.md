@@ -1,5 +1,13 @@
 # PROJECT_STATUS.md — Lucky Draw 0–50 (Starter Kit Standard v2.1)
 
+## [DONE] v1.2.0 — Excluded Prize Tiers & Smart Reservation Engine
+- **Date:** 2026-12-11
+- **Highlights:**
+  - **Schema Extension (Backward-Compatible):** Appended optional column `L` (`excluded_tiers`) to `Employees` (auto-created by GAS on save/import; blank = eligible for all tiers).
+  - **Smart Reservation Engine (`backend_gas/DrawService.gs`):** Exact Bipartite Matching (Kuhn's DFS) guarantees zero constraint violations and zero pool starvation (`ERR_POOL_EMPTY`) in `MODE_2_UNIQUE` + `PRIZES_ONLY` regardless of play order.
+  - **Admin Restriction Editor (`js/admin-restrictions.js` + `updateEmployeeRestrictions` API):** Per-employee checkboxes for excluded tiers, live Feasibility Validator banner, plus optional 4th column in Excel/CSV upload & template (`js/admin-employees.js`).
+  - **Cache-Busting:** Bumped frontend assets to `?v=1.2.0` (`APP_VERSION = 1.2.0`).
+
 ## [DONE] v1.1.0 — Bundled Upgrade Release (0–50 Range, Privacy Autocomplete, Server Logout, File Upload, Branding)
 - **Date:** 2026-12-11
 - **Spec Reference:** `DOC-ENG-LD-001` v1.4 + User Enhancement Package v1.1.0

@@ -67,6 +67,8 @@ function routeAction_(action, payload) {
       return handleSavePrizeSettings_(payload);
     case 'importEmployees':
       return handleImportEmployees_(payload);
+    case 'updateEmployeeRestrictions':
+      return handleUpdateEmployeeRestrictions_(payload);
     case 'resetRoundWithBackup':
       return handleResetRoundWithBackup_(payload);
     default:

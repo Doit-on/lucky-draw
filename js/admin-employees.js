@@ -22,26 +22,29 @@
   }
 
   function detectHeaderRow(aoa) {
-    if (!aoa || aoa.length === 0) return { hasHeader: false, idIdx: 0, nameIdx: 1, deptIdx: 2 };
+    if (!aoa || aoa.length === 0) return { hasHeader: false, idIdx: 0, nameIdx: 1, deptIdx: 2, exclIdx: 3 };
     var first = aoa[0].map(function (c) { return cleanCell(c).toLowerCase(); });
     var idIdx = -1;
     var nameIdx = -1;
     var deptIdx = -1;
+    var exclIdx = -1;
 
     first.forEach(function (h, idx) {
       if (/^(รหัส|emp|id|employee_id|emp_id)/.test(h)) idIdx = idx;
       else if (/(ชื่อ|name|full_name|fullname)/.test(h)) nameIdx = idx;
       else if (/(แผนก|สังกัด|ฝ่าย|dept|department)/.test(h)) deptIdx = idx;
+      else if (/(ห้าม|จำกัด|exclud|restrict|tier)/.test(h)) exclIdx = idx;
     });
 
     if (nameIdx !== -1) {
-      return { hasHeader: true, idIdx: idIdx, nameIdx: nameIdx, deptIdx: deptIdx };
+      return { hasHeader: true, idIdx: idIdx, nameIdx: nameIdx, deptIdx: deptIdx, exclIdx: exclIdx };
     }
-    // Positional fallback: 3+ cols => id, name, dept; 2 cols => name, dept; 1 col => name
+    // Positional fallback: 4+ cols => id, name, dept, excluded; 3 cols => id, name, dept; 2 cols => name, dept
     var cols = first.length;
-    if (cols >= 3) return { hasHeader: false, idIdx: 0, nameIdx: 1, deptIdx: 2 };
-    if (cols === 2) return { hasHeader: false, idIdx: -1, nameIdx: 0, deptIdx: 1 };
-    return { hasHeader: false, idIdx: -1, nameIdx: 0, deptIdx: -1 };
+    if (cols >= 4) return { hasHeader: false, idIdx: 0, nameIdx: 1, deptIdx: 2, exclIdx: 3 };
+    if (cols === 3) return { hasHeader: false, idIdx: 0, nameIdx: 1, deptIdx: 2, exclIdx: -1 };
+    if (cols === 2) return { hasHeader: false, idIdx: -1, nameIdx: 0, deptIdx: 1, exclIdx: -1 };
+    return { hasHeader: false, idIdx: -1, nameIdx: 0, deptIdx: -1, exclIdx: -1 };
   }
 
   function mapRowsToEmployees(aoa) {
@@ -58,10 +61,12 @@
       var r = nonEmpty[i];
       var fullName = map.nameIdx >= 0 ? cleanCell(r[map.nameIdx]) : '';
       if (!fullName) continue;
+      var exclRaw = map.exclIdx >= 0 ? cleanCell(r[map.exclIdx]) : '';
       out.push({
         empId: map.idIdx >= 0 ? cleanCell(r[map.idIdx]) : '',
         fullName: fullName,
-        department: map.deptIdx >= 0 ? (cleanCell(r[map.deptIdx]) || '-') : '-'
+        department: map.deptIdx >= 0 ? (cleanCell(r[map.deptIdx]) || '-') : '-',
+        excludedTiers: exclRaw ? exclRaw.split(/[,;|]/).map(cleanCell).filter(Boolean) : []
       });
     }
     return out;
@@ -113,11 +118,15 @@
     }
 
     tbody.innerHTML = previewRows.map(function (emp, idx) {
+      var exclTxt = emp.excludedTiers && emp.excludedTiers.length > 0
+        ? '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-700 border border-red-200">ห้าม: ' + Api.escapeHtml(emp.excludedTiers.join(', ')) + '</span>'
+        : '<span class="text-xs text-slate-400">ทุกรางวัล</span>';
       return '<tr class="border-b border-slate-100">'
         + '<td class="p-2 text-center text-xs text-slate-500">' + (idx + 1) + '</td>'
         + '<td class="p-2 text-xs font-mono text-slate-600">' + Api.escapeHtml(emp.empId || '(สร้างอัตโนมัติ)') + '</td>'
         + '<td class="p-2 text-sm font-semibold text-slate-900">' + Api.escapeHtml(emp.fullName) + '</td>'
         + '<td class="p-2 text-sm text-slate-600">' + Api.escapeHtml(emp.department) + '</td>'
+        + '<td class="p-2">' + exclTxt + '</td>'
         + '</tr>';
     }).join('');
   }
@@ -166,14 +175,14 @@
   }
 
   function downloadTemplate() {
-    var headers = ['รหัสพนักงาน', 'ชื่อ-นามสกุล', 'แผนก'];
+    var headers = ['รหัสพนักงาน', 'ชื่อ-นามสกุล', 'แผนก', 'รางวัลที่ห้ามได้ (ไม่บังคับ)'];
     var sample = [
-      ['EMP-001', 'นายตัวอย่าง ทดสอบ', 'บริหาร'],
-      ['EMP-002', 'นางสาวสมหญิง ใจดี', 'บัญชี']
+      ['EMP-001', 'นายตัวอย่าง ทดสอบ', 'บริหาร', ''],
+      ['EMP-002', 'นางสาวสมหญิง ใจดี', 'บัญชี', 'รางวัลที่ 1, รางวัลที่ 2']
     ];
     if (typeof global.XLSX !== 'undefined') {
       var ws = global.XLSX.utils.aoa_to_sheet([headers].concat(sample));
-      ws['!cols'] = [{ wch: 15 }, { wch: 28 }, { wch: 24 }];
+      ws['!cols'] = [{ wch: 15 }, { wch: 28 }, { wch: 22 }, { wch: 30 }];
       var wb = global.XLSX.utils.book_new();
       global.XLSX.utils.book_append_sheet(wb, ws, 'Employees_Template');
       global.XLSX.writeFile(wb, 'employee-import-template.xlsx');

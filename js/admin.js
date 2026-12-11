@@ -175,6 +175,9 @@
     renderEmployeeList(data.results || []);
     LuckyApp.AdminPrizes.setData(data.prizes || [], s.total, s.played, c.max_number || 50);
     if (LuckyApp.AdminEmployees) LuckyApp.AdminEmployees.setRoundState(s.played);
+    if (LuckyApp.AdminRestrictions) {
+      LuckyApp.AdminRestrictions.setData(data.results || [], s.availableTiers || [], s.restrictionCheck || null);
+    }
   }
 
   function renderResultsTable() {
@@ -363,6 +366,14 @@
       LuckyApp.AdminEmployees.init({
         getToken: function () { return state.token; },
         onSaved: function () { loadDashboard(false); },
+        onToast: showToast
+      });
+    }
+    if (LuckyApp.AdminRestrictions) {
+      LuckyApp.AdminRestrictions.init({
+        getToken: function () { return state.token; },
+        onDirty: setDirty,
+        onSaved: function () { setDirty(false); loadDashboard(false); },
         onToast: showToast
       });
     }

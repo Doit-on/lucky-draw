@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=1.1.0">
+  <link rel="stylesheet" href="css/style.css?v=1.2.0">
 </head>
 <body class="min-h-screen flex flex-col">
   <canvas id="festival-canvas" aria-hidden="true"></canvas>
@@ -268,61 +268,93 @@
         </div>
       </section>
 
-      <!-- Panel 4: Employee File Upload & Import -->
-      <section data-tab-panel="employees" class="hidden bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-lg font-extrabold text-slate-900">นำเข้าและอัปโหลดรายชื่อพนักงานและแผนก</h2>
-            <p class="text-xs text-slate-500">ปัจจุบันมีรายชื่อในระบบ <strong id="emp-total-count">0</strong> คน (รองรับการนำไปใช้กับบริษัทอื่นผ่านไฟล์ Excel / CSV)</p>
+      <!-- Panel 4: Employee File Upload, Import & Prize Restrictions -->
+      <section data-tab-panel="employees" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">1) นำเข้าและอัปโหลดรายชื่อพนักงานและแผนก</h2>
+              <p class="text-xs text-slate-500">ปัจจุบันมีรายชื่อในระบบ <strong id="emp-total-count">0</strong> คน (รองรับคอลัมน์เสริม "รางวัลที่ห้ามได้" สำหรับระบุข้อจำกัดสิทธิ์ตั้งแต่ไฟล์นำเข้า)</p>
+            </div>
+            <button id="btn-download-emp-template" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white">
+              ดาวน์โหลดไฟล์แม่แบบ (.xlsx)
+            </button>
           </div>
-          <button id="btn-download-emp-template" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white">
-            ดาวน์โหลดไฟล์แม่แบบ (.xlsx)
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div>
+              <label for="emp-file-input" class="block text-sm font-bold text-slate-700 mb-1">อัปโหลดไฟล์ Excel (.xlsx, .xls) หรือ CSV (.csv)</label>
+              <input id="emp-file-input" type="file" accept=".xlsx,.xls,.csv" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label for="emp-import-mode" class="block text-sm font-bold text-slate-700 mb-1">รูปแบบการนำเข้าข้อมูล</label>
+              <select id="emp-import-mode" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm">
+                <option value="APPEND">เพิ่มต่อท้ายรายชื่อเดิม (Append — ข้ามรายการซ้ำ)</option>
+                <option value="REPLACE">แทนที่รายชื่อทั้งหมด (Replace — สำรองแท็บเดิมอัตโนมัติ)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="emp-upload-preview" class="hidden rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p id="emp-preview-summary" class="text-sm font-bold text-slate-900"></p>
+              <button id="btn-clear-emp-preview" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">
+                ล้างไฟล์ที่เลือก
+              </button>
+            </div>
+            <div class="overflow-x-auto bg-white rounded-lg border border-slate-200">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs text-slate-600 bg-slate-50">
+                    <th class="p-2 text-center w-10">#</th>
+                    <th class="p-2">รหัสพนักงาน</th>
+                    <th class="p-2">ชื่อ-นามสกุล</th>
+                    <th class="p-2">แผนก</th>
+                    <th class="p-2">รางวัลที่ห้ามได้</th>
+                  </tr>
+                </thead>
+                <tbody id="emp-preview-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <label for="emp-import-text" class="block text-sm font-bold text-slate-700 mb-1">หรือวางรายชื่อแบบข้อความ (รหัสพนักงาน, ชื่อ-นามสกุล, แผนก, รางวัลที่ห้ามได้ [คั่นด้วย ; เช่น รางวัลที่ 1; รางวัลที่ 2])</label>
+            <textarea id="emp-import-text" rows="4" placeholder="EMP-013, นายสมชาย ใจดี, บริหาร&#10;EMP-014, นางสาวสมหญิง รักงาน, บัญชี, รางวัลที่ 1; รางวัลที่ 2" class="w-full rounded-xl border border-slate-300 p-3 text-sm font-mono"></textarea>
+          </div>
+          <button id="btn-import-employees" type="button" class="btn-accent touch-btn px-6 py-3 rounded-xl font-extrabold text-sm">
+            นำเข้ารายชื่อพนักงาน
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl bg-slate-50 border border-slate-200 p-4">
-          <div>
-            <label for="emp-file-input" class="block text-sm font-bold text-slate-700 mb-1">1) อัปโหลดไฟล์ Excel (.xlsx, .xls) หรือ CSV (.csv)</label>
-            <input id="emp-file-input" type="file" accept=".xlsx,.xls,.csv" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">2) กำหนดข้อจำกัดสิทธิ์รางวัลรายบุคคล (ออปชันเสริม)</h2>
+              <p class="text-xs text-slate-500">ติ๊กเลือกระดับรางวัลที่ <strong>ห้ามได้</strong> สำหรับพนักงานแต่ละคน (เว้นว่าง = ลุ้นได้ทุกรางวัล) ระบบสงวนโควตาให้อัตโนมัติไม่ให้รางวัลตัน</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="emp-restriction-search" type="text" placeholder="ค้นหาชื่อ / แผนก..." class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm">
+              <button id="btn-save-restrictions" type="button" class="btn-accent px-5 py-2 rounded-xl text-xs font-extrabold">
+                บันทึกข้อจำกัดสิทธิ์รางวัล
+              </button>
+            </div>
           </div>
-          <div>
-            <label for="emp-import-mode" class="block text-sm font-bold text-slate-700 mb-1">2) รูปแบบการนำเข้าข้อมูล</label>
-            <select id="emp-import-mode" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm">
-              <option value="APPEND">เพิ่มต่อท้ายรายชื่อเดิม (Append — ข้ามรายการซ้ำ)</option>
-              <option value="REPLACE">แทนที่รายชื่อทั้งหมด (Replace — สำรองแท็บเดิมอัตโนมัติ)</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="emp-upload-preview" class="hidden rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p id="emp-preview-summary" class="text-sm font-bold text-slate-900"></p>
-            <button id="btn-clear-emp-preview" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">
-              ล้างไฟล์ที่เลือก
-            </button>
-          </div>
-          <div class="overflow-x-auto bg-white rounded-lg border border-slate-200">
+          <div id="restriction-feasibility-box" class="hidden"></div>
+          <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-200 text-xs text-slate-600 bg-slate-50">
-                  <th class="p-2 text-center w-10">#</th>
-                  <th class="p-2">รหัสพนักงาน</th>
-                  <th class="p-2">ชื่อ-นามสกุล</th>
-                  <th class="p-2">แผนก</th>
+                <tr class="border-b-2 border-slate-200 text-xs text-slate-600 bg-slate-50">
+                  <th class="p-2.5">รหัส</th>
+                  <th class="p-2.5">ชื่อ-นามสกุล</th>
+                  <th class="p-2.5">แผนก</th>
+                  <th class="p-2.5">ข้อจำกัดรางวัล (ติ๊กเฉพาะรางวัลที่ห้ามได้)</th>
                 </tr>
               </thead>
-              <tbody id="emp-preview-tbody"></tbody>
+              <tbody id="emp-restrictions-tbody"></tbody>
             </table>
           </div>
         </div>
-
-        <div>
-          <label for="emp-import-text" class="block text-sm font-bold text-slate-700 mb-1">หรือวางรายชื่อแบบข้อความ (รูปแบบ: รหัสพนักงาน, ชื่อ-นามสกุล, แผนก หรือ ชื่อ-นามสกุล, แผนก)</label>
-          <textarea id="emp-import-text" rows="4" placeholder="EMP-013, นายสมชาย ใจดี, บริหาร&#10;นางสาวสมหญิง รักงาน, บัญชี" class="w-full rounded-xl border border-slate-300 p-3 text-sm font-mono"></textarea>
-        </div>
-        <button id="btn-import-employees" type="button" class="btn-accent touch-btn px-6 py-3 rounded-xl font-extrabold text-sm">
-          นำเข้ารายชื่อพนักงาน
-        </button>
       </section>
 
       <!-- Panel 5: Two-Factor Safe Reset -->
@@ -357,11 +389,12 @@
     </div>
   </div>
 
-  <script src="js/config.js?v=1.1.0"></script>
-  <script src="js/api.js?v=1.1.0"></script>
-  <script src="js/theme-festival.js?v=1.1.0"></script>
-  <script src="js/admin-prizes.js?v=1.1.0"></script>
-  <script src="js/admin-employees.js?v=1.1.0"></script>
-  <script src="js/admin.js?v=1.1.0"></script>
+  <script src="js/config.js?v=1.2.0"></script>
+  <script src="js/api.js?v=1.2.0"></script>
+  <script src="js/theme-festival.js?v=1.2.0"></script>
+  <script src="js/admin-prizes.js?v=1.2.0"></script>
+  <script src="js/admin-employees.js?v=1.2.0"></script>
+  <script src="js/admin-restrictions.js?v=1.2.0"></script>
+  <script src="js/admin.js?v=1.2.0"></script>
 </body>
 </html>

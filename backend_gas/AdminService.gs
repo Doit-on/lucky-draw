@@ -79,6 +79,8 @@ function buildReportSnapshot_() {
   var prizeByNumber = {};
   var prizeByEmpId = {};
   var prizeList = [];
+  var tierSet = {};
+  var availableTiers = [];
   var totalPrizeAmount = 0;
   var drawnPrizes = 0;
 
@@ -87,14 +89,19 @@ function buildReportSnapshot_() {
     var amount = extractPrizeAmount_(p.prize_name, p.prize_amount);
     var isDrawn = toBool_(p.is_drawn);
     var empRef = String(p.drawn_by_emp_id || '').trim();
+    var tierLabel = normalizeText_(p.prize_tier);
     totalPrizeAmount += amount;
     if (isDrawn) drawnPrizes++;
+    if (tierLabel && !tierSet[tierLabel]) {
+      tierSet[tierLabel] = true;
+      availableTiers.push(tierLabel);
+    }
 
     var item = {
       id: String(p.id || '').trim(),
       numberValue: isNaN(num) ? null : num,
       prizeName: String(p.prize_name || '').trim(),
-      prizeTier: String(p.prize_tier || '').trim(),
+      prizeTier: tierLabel,
       amount: amount,
       isDrawn: isDrawn,
       drawnByEmpId: empRef,
@@ -135,9 +142,20 @@ function buildReportSnapshot_() {
       drawnNumber: drawnNum,
       prizeWon: prizeWon,
       prizeTier: prizeTier,
-      prizeAmount: prizeAmount
+      prizeAmount: prizeAmount,
+      excludedTiers: parseExcludedTiers_(e.excluded_tiers)
     });
   });
+
+  // Compute exact feasibility of current excluded_tiers constraints against remaining prizes
+  var unplayedRows = empTable.rows.filter(function (e) { return !toBool_(e.has_played); });
+  var undrawnPrizeRows = prizeTable.rows.filter(function (p) {
+    return cfg.game_mode === 'MODE_2_UNIQUE' ? !toBool_(p.is_drawn) : true;
+  });
+  var restrictedCount = unplayedRows.filter(function (e) { return parseExcludedTiers_(e.excluded_tiers).length > 0; }).length;
+  var capMap = buildTierCapacityMap_(undrawnPrizeRows);
+  var maxMatchable = unplayedRows.length > 0 ? computeMaxTierMatching_(unplayedRows, capMap) : 0;
+  var isFeasible = unplayedRows.length === 0 || maxMatchable >= unplayedRows.length;
 
   return {
     cfg: cfg,
@@ -153,6 +171,14 @@ function buildReportSnapshot_() {
       totalAmount: totalPrizeAmount,
       wonAmount: wonAmount,
       prizeTierCounts: tierCounts,
+      availableTiers: availableTiers,
+      restrictedCount: restrictedCount,
+      restrictionCheck: {
+        feasible: isFeasible,
+        maxMatchable: maxMatchable,
+        unplayedCount: unplayedRows.length,
+        restrictedCount: restrictedCount
+      },
       activeUsers: touchPresence_('')
     }
   };
