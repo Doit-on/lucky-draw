@@ -33,6 +33,19 @@
     return '';
   }
 
+  function isNewerSemver(latestVer, currentVer) {
+    var a = String(latestVer || '').trim().split('.').map(function (n) { return parseInt(n, 10) || 0; });
+    var b = String(currentVer || '').trim().split('.').map(function (n) { return parseInt(n, 10) || 0; });
+    var len = Math.max(a.length, b.length, 3);
+    for (var i = 0; i < len; i++) {
+      var av = a[i] || 0;
+      var bv = b[i] || 0;
+      if (av > bv) return true;
+      if (av < bv) return false;
+    }
+    return false;
+  }
+
   function onVersionMismatch(fn) {
     versionMismatchCallback = fn;
   }
@@ -89,7 +102,7 @@
           try {
             var parsed = JSON.parse(txt);
             if (parsed && parsed.meta && parsed.meta.appVersion && cfg.APP_VERSION) {
-              if (String(parsed.meta.appVersion).trim() !== String(cfg.APP_VERSION).trim()) {
+              if (isNewerSemver(parsed.meta.appVersion, cfg.APP_VERSION)) {
                 if (typeof versionMismatchCallback === 'function') {
                   versionMismatchCallback(parsed.meta.appVersion, cfg.APP_VERSION);
                 }

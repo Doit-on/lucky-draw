@@ -12,7 +12,7 @@
 - **Admin Security Hardening:** Added `adminLogout` GAS action (revokes token in `CacheService` immediately), Logout button on `report.html`, and 15-minute Idle Auto-Logout guard (`Api.createIdleGuard`) on both `admin.html` and `report.html`.
 - **Excel/CSV Employee Upload (`js/admin-employees.js`):** Supports `.xlsx`/`.xls`/`.csv` upload with live preview, downloadable `.xlsx` template, and Append or Replace mode (Replace auto-clones `BKP_EMP_IMPORT_*` backup first and blocks if round has started).
 - **Corporate Branding & Greeting:** Saved logo at `assets/logo.png` (swappable for other companies), placed on `index.html`, `admin.html`, `report.html` + A4 print header, and added `"ขอให้มีความสุขกับของขวัญวันนี้"` to Landing Page & Result Box.
-- **Cache-Busting:** Bumped all local CSS/JS references to `?v=1.1.0`.
+- **Cache-Busting & SemVer Guard:** Bumped all local CSS/JS references to `?v=1.1.0`, fixed `js/api.js` version check to use SemVer (`server > client` only, preventing false refresh prompts), and added `.gitignore` for safe Public GitHub Pages deployment.
 
 ## [DONE] v1.0.0 — Initial Full-Stack Build (Profile A: Zero-Build + GAS)
 - **Date:** 2026-12-11
